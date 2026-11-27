@@ -2,9 +2,9 @@
   "name": "재봄 — 재어 본 것만 말하는 건강 점검",
   "short_name": "재봄",
   "lang": "ko",
-  "start_url": "/",
+  "start_url": ".",
   "display": "standalone",
   "background_color": "#f2f4f1",
   "theme_color": "#f2f4f1",
-  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

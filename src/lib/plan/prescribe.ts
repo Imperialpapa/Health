@@ -1,5 +1,5 @@
 import { ageOf, bmiOf, latest, mvpaMinutes } from '../assess'
-import { HRR_ZONES, hrMax } from '../reference'
+import { HRMAX_MODERATE, HRR_ZONES, hrMax } from '../reference'
 import { answered, doctorReasons } from '../screening'
 import type { AppData, Finding } from '../types'
 import type { ExerciseId } from './exercises'
@@ -96,8 +96,8 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
     sourceIds.add('tanaka2001')
   } else {
     hrZone = {
-      lo: Math.round(max * 0.64),
-      hi: Math.round(max * 0.76),
+      lo: Math.round(max * HRMAX_MODERATE[0]),
+      hi: Math.round(max * HRMAX_MODERATE[1]),
       basis: `추정 최대심박수 ${max}회(208 − 0.7 × 나이)의 64~76%`,
     }
     missing.push('안정시 심박수를 재면 목표 심박수를 내 심박수 기준으로 다시 계산합니다.')

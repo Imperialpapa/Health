@@ -68,6 +68,19 @@ describe('의자 앉았다 일어서기', () => {
     expect(c.finish()).toBe(2)
   })
 
+  it('1분 검사는 다시 앉기까지 마친 횟수만 센다', () => {
+    const c = new SitToStandCounter()
+    feed(c, 0)
+    c.start()
+    feed(c, 1)
+    feed(c, 0)
+    feed(c, 1) // 두 번째로 일어선 채 시간이 끝남
+    expect(c.count).toBe(2)
+    expect(c.cycles()).toBe(1)
+    feed(c, 0)
+    expect(c.cycles()).toBe(2)
+  })
+
   it('선 자세에서 시작하면 한 번 앉은 뒤부터 센다', () => {
     const c = new SitToStandCounter()
     feed(c, 1)

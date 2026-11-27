@@ -102,7 +102,7 @@ const WHTR_BANDS: Band[] = [
   b(0.6, 0.8, 'risk', '고위험'),
 ]
 
-function whtrFinding(p: Profile, e: Entry<{ cm: number }>): Finding {
+function whtrFinding(p: Profile, e: Entry<{ cm: number }>, bmi: number | undefined): Finding {
   const v = e.value.cm / p.heightCm
   const band = bandOf(WHTR_BANDS, v)
   const notes: Record<Status, string> = {
@@ -119,7 +119,9 @@ function whtrFinding(p: Profile, e: Entry<{ cm: number }>): Finding {
     unit: '',
     status: band.status,
     label: band.label,
-    note: notes[band.status],
+    note:
+      notes[band.status] +
+      (bmi !== undefined && bmi >= 35 ? ' 다만 이 기준은 체질량지수 35 미만인 사람을 대상으로 만든 것이라, 지금은 체질량지수를 우선해서 보세요.' : ''),
     rulers: [{ value: v, min: 0.3, max: 0.8, bands: WHTR_BANDS }],
     sourceIds: ['nice'],
     grade: 'A',
@@ -194,8 +196,8 @@ function bpFinding(e: Entry<{ sys: number; dia: number }>): Finding {
 const RHR_BANDS: Band[] = [
   b(35, 50, 'info', '매우 낮음'),
   b(50, 60, 'good', '낮은 편'),
-  b(60, 80, 'good', '정상'),
-  b(80, 101, 'caution', '정상 범위 안에서 높은 편'),
+  b(60, 81, 'good', '정상'),
+  b(81, 101, 'caution', '정상 범위 안에서 높은 편'),
   b(101, 130, 'risk', '빈맥 범위'),
 ]
 
@@ -207,7 +209,7 @@ function rhrFinding(e: Entry<{ bpm: number }>): Finding {
     '낮은 편': '정상 범위(60~100)보다 약간 낮습니다. 심폐체력이 좋은 사람에게 흔합니다.',
     정상: '성인 정상 범위(60~100) 안입니다.',
     '정상 범위 안에서 높은 편':
-      '정상 범위 안이지만, 대규모 연구들에서 안정시 심박수가 높을수록 사망 위험이 높았습니다. 규칙적인 유산소 운동은 안정시 심박수를 낮춥니다.',
+      '정상 범위(60~100) 안이지만, 추적연구 46개를 합친 분석에서 80회를 넘는 사람들은 가장 낮은 사람들보다 사망 위험이 1.45배였습니다. 규칙적인 유산소 운동은 안정시 심박수를 낮춥니다.',
     '빈맥 범위': '충분히 쉰 뒤에도 100회를 넘습니다. 카페인·수면 부족·긴장의 영향일 수 있으니 다른 날 다시 재 보세요.',
   }
   return {
@@ -287,7 +289,7 @@ const LIPID_DEFS = {
     title: 'HDL 콜레스테롤',
     min: 20,
     max: 100,
-    bands: [b(20, 40, 'risk', '낮음'), b(40, 60, 'good', '정상'), b(60, 100, 'good', '높음')],
+    bands: [b(20, 40, 'risk', '낮음'), b(40, 100, 'good', '40 이상')],
   },
   tg: {
     title: '중성지방',
@@ -312,7 +314,12 @@ function lipidFindings(e: Entry<RecordValues['lipids']>): Finding[] {
     const band = bandOf(bands, v)
     let note = `${def.title} 기준 구간으로 "${band.label}"입니다.`
     if (k === 'ldl') note += ' LDL 목표치는 당뇨병·심혈관질환 등 개인 위험도에 따라 더 낮게 잡으므로, 치료 여부는 진료에서 정합니다.'
-    if (k === 'hdl' && band.status === 'risk') note = '40 미만이면 낮은 것으로 분류합니다. 유산소 운동과 금연이 HDL을 올립니다.'
+    if (k === 'hdl') {
+      note =
+        band.status === 'risk'
+          ? '40 미만은 심혈관질환의 주요 위험인자로 봅니다. 유산소 운동과 금연이 HDL을 올립니다.'
+          : '위험인자로 보는 기준(40 미만)에 해당하지 않습니다. 2026년 지침은 HDL을 구간으로 나누어 분류하지 않습니다.'
+    }
     if (k === 'tg' && band.status !== 'good') note += ' 중성지방은 체중 감량, 절주, 유산소 운동에 잘 반응합니다.'
     let seeDoctor: string | undefined
     if (k === 'ldl' && v >= 190) seeDoctor = 'LDL 190 이상은 약물치료를 고려하는 수준입니다. 진료를 받으세요.'
@@ -473,7 +480,7 @@ function stsFinding(p: Profile, age: number, e: Entry<RecordValues['sts']>): Fin
   }
 }
 
-function balanceFinding(p: Profile, age: number, e: Entry<RecordValues['balance']>): Finding {
+function balanceFinding(age: number, e: Entry<RecordValues['balance']>): Finding {
   const sec = e.value.seconds
   const base = {
     key: 'balance',
@@ -496,18 +503,18 @@ function balanceFinding(p: Profile, age: number, e: Entry<RecordValues['balance'
       sourceIds: ['springer2007'],
     }
   }
-  const [mean, sd] = BALANCE[p.sex][i]
+  const [mean, sd] = BALANCE[i]
   const lower = Math.max(0, Math.round((mean - sd) * 10) / 10)
   const bands = [
     b(0, lower, 'caution', '또래 평균보다 낮음'),
     b(lower, BALANCE_MAX_SECONDS + 0.01, 'good', '또래 평균 범위'),
   ]
   let band = bandOf(bands, sec)
-  let note = `같은 나이·성별의 평균은 ${fmt(mean, 1)}초(표준편차 ${fmt(sd, 1)})입니다. 검사는 최대 ${BALANCE_MAX_SECONDS}초까지만 잽니다.`
+  let note = `같은 나이대의 평균은 ${fmt(mean, 1)}초(표준편차 ${fmt(sd, 1)})이고, 성별 차이는 없었습니다. 논문은 평균과 표준편차만 제시하므로, 평균보다 표준편차 1 넘게 짧은 기록을 "낮음"으로 표시한 것은 이 앱의 기준입니다.`
   const sourceIds = ['springer2007']
   if (sec < 10 && age >= 51 && age <= 75) {
     band = { ...band, status: 'risk', label: '10초 미만' }
-    note += ' 51~75세에서 한 발로 10초를 서지 못한 사람은 이후 사망 위험이 더 높았다는 추적 연구가 있습니다.'
+    note += ' 51~75세 1,702명을 7년 추적한 연구에서 한 발로 10초를 서지 못한 사람은 사망 위험이 1.84배였습니다. 그 연구는 든 발을 반대쪽 종아리 뒤에 대는 자세여서 이 검사와 조금 다릅니다.'
     sourceIds.push('araujo2022')
   }
   return {
@@ -545,7 +552,7 @@ function pushupFinding(p: Profile, age: number, e: Entry<RecordValues['pushup']>
       label: '참고치 없음',
       note:
         i < 0
-          ? '이 검사의 기준표는 20~69세 자료입니다. 기록은 변화를 보는 용도로 남겨 둡니다.'
+          ? '이 검사의 기준표는 69세까지의 자료입니다. 기록은 변화를 보는 용도로 남겨 둡니다.'
           : '기준표는 남성은 발끝, 여성은 무릎을 대는 자세로 만들어졌습니다. 다른 자세로 잰 기록은 비교하지 않고 변화만 봅니다.',
       rulers: [],
     }
@@ -563,7 +570,7 @@ function pushupFinding(p: Profile, age: number, e: Entry<RecordValues['pushup']>
     ...base,
     status: band.status,
     label: band.label,
-    note: `같은 나이·성별 기준으로 "좋음"은 ${good}회부터, "우수"는 ${ex}회부터입니다. 캐나다 성인 자료입니다.`,
+    note: `같은 나이·성별 기준으로 "좋음"은 ${good}회부터, "우수"는 ${ex}회부터입니다. 캐나다 운동생리학회 기준표입니다.`,
     rulers: [{ value: count, min: 0, max: ex + 12, bands }],
     tier: count < fair ? 1 : count >= vg ? 3 : 2,
   }
@@ -580,7 +587,7 @@ export function assessAll(data: AppData, now: Date = new Date()): Finding[] {
   const weight = latest(data, 'weight')
   if (weight) out.push(bmiFinding(p, weight))
   const waist = latest(data, 'waist')
-  if (waist) out.push(waistFinding(p, waist), whtrFinding(p, waist))
+  if (waist) out.push(waistFinding(p, waist), whtrFinding(p, waist, weight ? bmiOf(weight.value.kg, p.heightCm) : undefined))
 
   const bp = latest(data, 'bp')
   if (bp) out.push(bpFinding(bp))
@@ -598,7 +605,7 @@ export function assessAll(data: AppData, now: Date = new Date()): Finding[] {
   const sts = latest(data, 'sts')
   if (sts) out.push(stsFinding(p, age, sts))
   const balance = latest(data, 'balance')
-  if (balance) out.push(balanceFinding(p, age, balance))
+  if (balance) out.push(balanceFinding(age, balance))
   const pushup = latest(data, 'pushup')
   if (pushup) out.push(pushupFinding(p, age, pushup))
 

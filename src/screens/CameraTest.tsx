@@ -140,8 +140,8 @@ export function CameraTest({ kind }: { kind: TestKind }) {
           lastCount.current = count
           say(String(count))
         }
-        // 절반 넘게 일어선 마지막 동작을 인정하는 규칙은 30초 검사에만 있다
-        if (left <= 0) finish(seconds === 30 ? S.finish() : S.count)
+        // 30초 검사는 일어선 횟수(+절반 넘게 일어선 마지막 동작), 1분 검사는 다시 앉기까지 마친 횟수
+        if (left <= 0) finish(seconds === 30 ? S.finish() : S.cycles())
       } else if (kind === 'pushup') {
         count = P.count
         if (count !== lastCount.current) {
@@ -224,7 +224,7 @@ export function CameraTest({ kind }: { kind: TestKind }) {
         <section className="section">
           <h2 className="section__head">준비물</h2>
           <ul className="bullets" style={{ marginTop: 12 }}>
-            {def.need.map((x) => (
+            {def.need(opt).map((x) => (
               <li key={x}>{x}</li>
             ))}
           </ul>
@@ -520,7 +520,9 @@ function Manual({
       {stage === 'enter' && kind !== 'balance' && (
         <form onSubmit={submit} noValidate>
           <label className="field">
-            <span className="field__label">{kind === 'sts' ? `${seconds}초 동안 완전히 일어선 횟수` : '쉬지 않고 연속으로 한 횟수'}</span>
+            <span className="field__label">
+              {kind === 'sts' ? (seconds === 30 ? '30초 동안 완전히 일어선 횟수' : '60초 동안 일어섰다 앉기를 마친 횟수') : '쉬지 않고 연속으로 한 횟수'}
+            </span>
             <span className="field__box">
               <input inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus />
               <span className="field__unit">회</span>

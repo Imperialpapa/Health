@@ -70,7 +70,12 @@ export class SitToStandCounter {
     this.last = this.posture === 'sit' ? 'sit' : null
   }
 
-  /** 시간이 끝났을 때의 최종 횟수 */
+  /** 일어섰다가 다시 앉기까지 마친 횟수. 선 채로 끝난 마지막 동작은 빼고 센다 (1분 검사의 규칙) */
+  cycles(): number {
+    return this.last === 'stand' ? Math.max(0, this.count - 1) : this.count
+  }
+
+  /** 30초 검사의 최종 횟수: 완전히 일어선 횟수에, 끝나는 순간 절반 넘게 일어서 있던 동작을 더한다 */
   finish(): number {
     const rising = this.last === 'sit' && this.ratio !== null && this.ratio >= STS_HALFWAY
     return this.count + (rising ? 1 : 0)

@@ -2,7 +2,7 @@
 // - MediaPipe WASM 런타임: node_modules에서 복사
 // - 자세 인식 모델: 없을 때만 한 번 내려받음
 // 이렇게 해 두면 앱 실행 중에는 외부 서버로 나가는 요청이 없다.
-import { cp, mkdir, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -21,8 +21,12 @@ const exists = async (p) => {
   }
 }
 
+// 앱이 실제로 불러오는 두 파일만 복사한다 (ES 모듈용 변형은 쓰지 않는다)
+await rm(wasmDst, { recursive: true, force: true })
 await mkdir(wasmDst, { recursive: true })
-await cp(wasmSrc, wasmDst, { recursive: true })
+for (const f of ['vision_wasm_internal.js', 'vision_wasm_internal.wasm']) {
+  await copyFile(resolve(wasmSrc, f), resolve(wasmDst, f))
+}
 console.log('[assets] WASM 런타임 복사 완료')
 
 if (await exists(modelDst)) {
