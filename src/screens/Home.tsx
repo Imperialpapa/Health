@@ -21,7 +21,7 @@ export function Home() {
   const data = useData()
   const findings = assessAll(data)
   const next = nextUp(data)
-  const doctor = [...doctorReasons(data.screening), ...findings.filter((f) => f.seeDoctor).map((f) => f.title)]
+  const doctor = [...(data.profile ? doctorReasons(data.screening, data.profile) : []), ...findings.filter((f) => f.seeDoctor).map((f) => f.title)]
   const count = (s: string) => findings.filter((f) => f.status === s).length
   const measured = METRIC_KEYS.filter((k) => data.records[k].length > 0).length
 

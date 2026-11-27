@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assessAll } from './assess'
 import { prescribe } from './plan/prescribe'
+import { doctorReasons, questionsFor } from './screening'
 import type { AppData, Method, Records, RecordValues } from './types'
 
 const NOW = new Date('2026-11-28T09:00:00+09:00')
@@ -226,5 +227,31 @@ describe('체력검사 참고치 (원문 표와 대조한 값)', () => {
     expect(find(person('male', 25, { pushup: { count: 15, variant: 'knee' } }), 'pushup').label).toBe('참고치 없음')
     expect(find(person('male', 18, { pushup: { count: 23, variant: 'standard' } }), 'pushup').label).toBe('좋음')
     expect(find(person('male', 70, { pushup: { count: 10, variant: 'standard' } }), 'pushup').label).toBe('참고치 없음')
+  })
+})
+
+describe('운동 전 확인 문항', () => {
+  const profile = (sex: 'male' | 'female', age: number) => ({ sex, birthYear: NOW.getFullYear() - age, heightCm: 170 })
+  const ids = (sex: 'male' | 'female', age: number) => questionsFor(profile(sex, age), NOW).map((q) => q.id)
+
+  it('임신 여부는 55세 미만 여성에게만 묻는다', () => {
+    expect(ids('male', 30)).not.toContain('pregnant')
+    expect(ids('male', 70)).not.toContain('pregnant')
+    expect(ids('female', 30)).toContain('pregnant')
+    expect(ids('female', 54)).toContain('pregnant')
+    expect(ids('female', 55)).not.toContain('pregnant')
+  })
+
+  it('나머지 문항은 모두에게 묻는다', () => {
+    expect(ids('male', 30)).toEqual(['heart', 'chestPain', 'dizzy', 'breath', 'metabolic', 'meds', 'joint'])
+    expect(ids('female', 30)).toHaveLength(8)
+  })
+
+  it('성별을 바꾸기 전에 남아 있던 답은 판정에 쓰지 않는다', () => {
+    const stale = { at: NOW.toISOString(), answers: { ...noAnswers, pregnant: true } }
+    expect(doctorReasons(stale, profile('male', 30), NOW)).toEqual([])
+    expect(doctorReasons(stale, profile('female', 30), NOW)).toEqual(['임신 중이다'])
+    const d = person('male', 30, {}, { ...noAnswers, pregnant: true })
+    expect(prescribe(d, assessAll(d, NOW), NOW)!.doctorFirst).toEqual([])
   })
 })

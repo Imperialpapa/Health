@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SCREENING } from '../lib/screening'
+import { questionsFor } from '../lib/screening'
 import { store, useData } from '../lib/store'
 import type { Sex } from '../lib/types'
 import { go } from '../router'
@@ -68,21 +68,24 @@ export function ProfileForm({ onDone, submitLabel }: { onDone: () => void; submi
 }
 
 export function ScreeningForm({ onDone, submitLabel }: { onDone: () => void; submitLabel: string }) {
-  const { screening } = useData()
+  const { screening, profile } = useData()
   const [answers, setAnswers] = useState<Record<string, boolean | undefined>>(screening?.answers ?? {})
   const [error, setError] = useState(false)
-  const complete = SCREENING.every((q) => answers[q.id] !== undefined)
+  // 성별과 나이에 해당하는 문항만 묻는다 (예: 임신 여부는 55세 미만 여성에게만)
+  const questions = profile ? questionsFor(profile) : []
+  const complete = questions.every((q) => answers[q.id] !== undefined)
 
   const submit = () => {
     if (!complete) return setError(true)
-    store.setScreening(answers as Record<string, boolean>)
+    // 묻지 않은 문항의 예전 답은 함께 지운다
+    store.setScreening(Object.fromEntries(questions.map((q) => [q.id, answers[q.id] === true])))
     onDone()
   }
 
   return (
     <>
       <ul>
-        {SCREENING.map((q) => (
+        {questions.map((q) => (
           <li className="check" key={q.id}>
             <span id={`q-${q.id}`}>{q.text}</span>
             <div className="choice" role="group" aria-labelledby={`q-${q.id}`}>

@@ -64,7 +64,7 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
 
   // ── 진료 상담이 먼저인 경우 ──
   const doctorFirst = [
-    ...doctorReasons(s),
+    ...doctorReasons(s, p, now),
     ...findings.filter((f) => f.seeDoctor).map((f) => `${f.title} ${f.valueText}${f.unit ? ' ' + f.unit : ''}: ${f.seeDoctor}`),
   ]
   const restricted = doctorFirst.length > 0
@@ -77,13 +77,13 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
 
   const weight = latest(data, 'weight')
   const bmi = weight ? bmiOf(weight.value.kg, p.heightCm) : undefined
-  const lowImpact = (bmi !== undefined && bmi >= 30) || answered(s, 'joint')
+  const lowImpact = (bmi !== undefined && bmi >= 30) || answered(s, p, 'joint', now)
 
   const rhr = latest(data, 'rhr')
   const max = hrMax(age)
   let hrZone: AerobicPlan['hrZone']
   let hrNote: string | undefined
-  if (answered(s, 'meds')) {
+  if (answered(s, p, 'meds', now)) {
     hrNote = '혈압약·심장약 중에는 심박수를 낮추는 약이 있어 목표 심박수가 맞지 않을 수 있습니다. 심박수 대신 숨찬 정도로 강도를 맞추세요.'
   } else if (rhr) {
     const [a, b] = HRR_ZONES.moderate
@@ -293,7 +293,7 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
   // ── 공통 주의 ──
   cautions.push('가슴 통증·압박감, 심한 어지럼, 평소와 다른 숨참이 생기면 바로 멈추고 진료를 받으세요.')
   cautions.push('운동 앞뒤로 5분씩 천천히 걷기로 몸을 풀고 식힙니다.')
-  if (answered(s, 'joint')) cautions.push('관절이나 허리에 통증이 생기는 동작은 빼고, 통증 없는 범위에서만 움직입니다.')
+  if (answered(s, p, 'joint', now)) cautions.push('관절이나 허리에 통증이 생기는 동작은 빼고, 통증 없는 범위에서만 움직입니다.')
 
   return { doctorFirst, reasons, cautions, aerobic, strength, balance, flexibility, week, missing, sourceIds: [...sourceIds] }
 }

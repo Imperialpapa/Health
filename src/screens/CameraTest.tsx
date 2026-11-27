@@ -187,7 +187,7 @@ export function CameraTest({ kind }: { kind: TestKind }) {
 
   // ───────── 안내 ─────────
   if (phase === 'intro') {
-    const flagged = doctorReasons(data.screening).length > 0
+    const flagged = doctorReasons(data.screening, profile).length > 0
     return (
       <main className="screen screen--bare">
         <button className="back" style={{ paddingLeft: 0 }} onClick={() => goBack('/measure')}>
