@@ -130,7 +130,7 @@ describe('운동 계획', () => {
     expect(plan.aerobic.hrZone).toBeUndefined()
     expect(plan.aerobic.intensity).toContain('가벼운 강도')
     expect(plan.aerobic.extra.join(' ')).not.toContain('고강도')
-    expect(plan.week.flatMap((w) => w.items).join(' ')).not.toContain('고강도')
+    expect(plan.week.flatMap((w) => w.items.map((i) => i.label)).join(' ')).not.toContain('고강도')
   })
 
   it('65세 이상에게는 균형 운동을 넣는다', () => {

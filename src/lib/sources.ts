@@ -113,6 +113,18 @@ const list: Source[] = [
     full: 'Garber CE, Blissmer B, Deschenes MR, et al. ACSM position stand: Quantity and quality of exercise for developing and maintaining cardiorespiratory, musculoskeletal, and neuromotor fitness in apparently healthy adults. Med Sci Sports Exerc 2011;43(7):1334–1359 (표 5). 중강도는 여유심박수의 40~59%(최대심박수의 64~76%), 고강도는 60~89%.',
     url: 'https://doi.org/10.1249/MSS.0b013e318213fefb',
   },
+  {
+    id: 'kravitz2011',
+    short: 'ACSM 2011 근력·유연성 권고 (Kravitz 요약)',
+    full: 'Kravitz L. From 1998 to 2011: ACSM publishes updated exercise guidelines. 위 ACSM 2011 입장문의 권고표를 정리한 글. 근력운동: 주요 근육군(가슴, 어깨, 등, 엉덩이, 다리, 몸통, 팔)을 주 2~3일, 같은 근육군은 48시간 간격. 대부분의 성인 8~12회 2~4세트, 처음 시작하는 사람·중년 이후는 10~15회, 초보자와 고령자는 1세트도 효과적. 세트 사이 2~3분 휴식. 스트레칭: 주 2~3일, 10~30초 유지(고령자 30~60초), 2~4회 반복해 근육군마다 합계 60초. 입장문 원문이 아니라 이 요약 글에서 숫자를 확인했다.',
+    url: 'https://www.unm.edu/~lkravitz/Article%20folder/ACSMGuidelinesUNM.pdf',
+  },
+  {
+    id: 'ramirez2022',
+    short: 'Ramirez-Campillo 등 2022 (부위별 지방 감소 메타분석)',
+    full: 'Ramirez-Campillo R, Andrade DC, Clemente FM, Afonso J, Pérez-Castilla A, Gentil P. A proposed model to test the hypothesis of exercise-induced localized fat reduction (spot reduction), including a systematic review with meta-analysis. Hum Mov 2022;23(3):1–14. 대조연구 13개(1,158명, 14~71세)의 비교 37건을 합친 결과, 운동시킨 부위와 그렇지 않은 부위의 지방 변화 차이는 효과크기 −0.03(95% 신뢰구간 −0.10~0.05)으로 없었다. 저자들의 결론: 특정 부위의 근육 운동은 그 부위의 지방을 따로 줄이지 않는다. 초록에서 확인했다.',
+    url: 'https://doi.org/10.5114/hm.2022.110373',
+  },
 ]
 
 export const SOURCES: Record<string, Source> = Object.fromEntries(list.map((s) => [s.id, s]))

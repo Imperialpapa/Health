@@ -36,11 +36,34 @@ export interface Screening {
   answers: Record<string, boolean>
 }
 
+/** 더 단련하고 싶다고 고를 수 있는 부위 */
+export type BodyArea = 'shoulder' | 'chest' | 'back' | 'arm' | 'core' | 'hip' | 'thigh' | 'calf'
+
+/** 날마다 했는지 체크하는 운동 종류 */
+export type LogKind = 'aerobic' | 'strength' | 'focus' | 'balance' | 'stretch'
+
+/** 하루의 운동 기록 */
+export interface DayLog {
+  done: LogKind[]
+  /** 유산소 운동을 한 시간(분). done 에 aerobic 이 있을 때만 쓴다. */
+  aerobicMin?: number
+}
+
+/** 사용자가 운동 계획을 실행하기로 한 시점. 이때의 측정값이 변화를 비교하는 기준이 된다. */
+export interface Program {
+  startedAt: string
+}
+
 export interface AppData {
   version: 1
   profile?: Profile
   screening?: Screening
   records: Records
+  /** 사용자가 고른 부위. 운동 계획의 근력운동 날에 더해진다. */
+  focus?: BodyArea[]
+  program?: Program
+  /** 날짜(YYYY-MM-DD, 기기 현지 시간)별 운동 기록 */
+  logs?: Record<string, DayLog>
 }
 
 export type Status = 'good' | 'caution' | 'risk' | 'info'

@@ -1,14 +1,17 @@
 import { ageOf, bmiOf, latest, mvpaMinutes } from '../assess'
 import { HRMAX_MODERATE, HRR_ZONES, hrMax } from '../reference'
 import { answered, doctorReasons } from '../screening'
-import type { AppData, Finding } from '../types'
+import type { AppData, BodyArea, Finding, LogKind } from '../types'
 import type { ExerciseId } from './exercises'
+import { FOCUS, STRENGTH_DOSE, sanitizeFocus } from './focus'
 
 export interface AerobicPlan {
   level: 0 | 1 | 2
   headline: string
   frequency: string
   duration: string
+  /** 한 번에 하는 시간의 범위(분). 기록할 때 기본값으로 쓴다. */
+  sessionMin: [number, number]
   /** 이번 주 목표 총량(분) */
   weeklyMinutes: number
   intensity: string
@@ -26,9 +29,34 @@ export interface Block {
   exerciseIds: ExerciseId[]
 }
 
+/** 요일별 일정의 한 칸. rest 를 뺀 나머지는 했는지 체크할 수 있다. */
+export interface DayItem {
+  kind: LogKind | 'rest'
+  label: string
+}
+
 export interface DayPlan {
   day: string
-  items: string[]
+  items: DayItem[]
+}
+
+export interface FocusItem {
+  id: ExerciseId
+  /** 이번 주 기본 계획에 이미 들어 있는 동작인지 */
+  inPlan: boolean
+}
+
+/** 사용자가 고른 부위 하나에 대한 추천 */
+export interface FocusBlock {
+  area: BodyArea
+  label: string
+  muscles: string
+  tier: 1 | 2 | 3
+  why: string
+  /** 단계를 정하는 데 필요한데 아직 하지 않은 검사 */
+  tests: { route: string; label: string }[]
+  exercises: FocusItem[]
+  stretches: FocusItem[]
 }
 
 export interface Plan {
@@ -38,9 +66,11 @@ export interface Plan {
   reasons: { from: string; to: string }[]
   cautions: string[]
   aerobic: AerobicPlan
-  strength: { frequency: string; rule: string; blocks: Block[] }
+  strength: { frequency: string; rule: string; rest: string; blocks: Block[] }
   balance?: Block
   flexibility: Block
+  /** 사용자가 고른 부위. 근력운동 날에 기본 동작 뒤에 더한다. */
+  focus: FocusBlock[]
   week: DayPlan[]
   /** 아직 재지 않아서 기본값으로 처리한 항목 */
   missing: string[]
@@ -60,7 +90,7 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
   const reasons: Plan['reasons'] = []
   const cautions: string[] = []
   const missing: string[] = []
-  const sourceIds = new Set<string>(['who2020', 'acsm'])
+  const sourceIds = new Set<string>(['who2020', 'acsm', 'kravitz2011'])
 
   // ── 진료 상담이 먼저인 경우 ──
   const doctorFirst = [
@@ -117,6 +147,7 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
       headline: '걷기부터 시작합니다',
       frequency: '주 3일',
       duration: '한 번에 10~15분',
+      sessionMin: [10, 15],
       weeklyMinutes: 45,
       intensity: `처음 2주는 숨이 약간 차는 정도로 가볍게, 이후 ${talk}로 올립니다.`,
       hrZone,
@@ -128,11 +159,13 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
     }
   } else if (level === 1) {
     const target = Math.min(150, Math.max(round5(m * 1.2), m + 20))
+    const session: [number, number] = [Math.max(15, round5(target / 5)), Math.max(20, round5(target / 4))]
     aerobic = {
       level,
       headline: '주 150분까지 채웁니다',
       frequency: '주 4~5일',
-      duration: `한 번에 ${Math.max(15, round5(target / 5))}~${Math.max(20, round5(target / 4))}분`,
+      duration: `한 번에 ${session[0]}~${session[1]}분`,
+      sessionMin: session,
       weeklyMinutes: target,
       intensity: `${talk}.`,
       hrZone,
@@ -147,6 +180,7 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
       headline: '권장량을 채우고 있습니다. 유지하면서 강도를 섞습니다',
       frequency: '주 3~5일',
       duration: '한 번에 30~60분',
+      sessionMin: [30, 60],
       weeklyMinutes: Math.max(150, Math.min(300, m)),
       intensity: `${talk}를 기본으로 합니다.`,
       hrZone,
@@ -240,6 +274,7 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
   const strength: Plan['strength'] = {
     frequency: threeDays ? '주 3일 (월·수·금), 같은 부위는 하루 이상 쉬고' : '주 2일 (월·목), 사이에 이틀 이상 쉬고',
     rule: '마지막 2~3회가 힘들지만 자세는 무너지지 않는 정도가 맞는 강도입니다. 적힌 횟수의 위쪽 끝을 모든 세트에서 채우면 "더 어렵게"로 넘어갑니다.',
+    rest: STRENGTH_DOSE.rest,
     blocks: [
       { title: `하체 ${stepName[lower]}`, why: stsF?.tier ? `${stsF.title} 결과 기준` : '검사 전 기본 단계', exerciseIds: lowerIds[lower] },
       { title: `상체 ${stepName[upper]}`, why: pushF?.tier ? `${pushF.title} 결과 기준` : '검사 전 기본 단계', exerciseIds: upperIds[upper] },
@@ -274,26 +309,56 @@ export function prescribe(data: AppData, findings: Finding[], now: Date = new Da
     exerciseIds: ['calfStretch', 'hamstringStretch', 'hipFlexorStretch', 'chestStretch'],
   }
 
+  // ── 사용자가 고른 부위 ──
+  // 상체 부위는 푸시업, 하체 부위는 앉았다 일어서기 결과로 단계를 정한다. 몸통은 둘 중 낮은 쪽을 따른다.
+  const planned = new Set<ExerciseId>([...strength.blocks.flatMap((b) => b.exerciseIds), ...(balance?.exerciseIds ?? []), ...flexibility.exerciseIds])
+  const basis = (f: Finding | undefined, name: string): string => {
+    if (!f) return `${name} 검사 전이라 가장 쉬운 단계에서 시작합니다.`
+    if (!f.tier) return `${name} 기록과 비교할 또래 참고치가 없어 가장 쉬운 단계에서 시작합니다.`
+    const capped = restricted && f.tier === 3
+    return `${f.title} ${f.valueText}회(${f.label}) 기준입니다.${capped ? ' 진료 상담 전이라 2단계까지만 보여 줍니다.' : ''}`
+  }
+  const pushTest = { route: '/test/pushup', label: '푸시업 검사' }
+  const stsTest = { route: '/test/sts', label: '앉았다 일어서기 검사' }
+  const focus: FocusBlock[] = sanitizeFocus(data.focus).map((area) => {
+    const def = FOCUS[area]
+    const tier = def.group === 'upper' ? upper : def.group === 'lower' ? lower : (Math.min(upper, lower) as 1 | 2 | 3)
+    const why =
+      def.group === 'upper'
+        ? basis(pushF, '푸시업')
+        : def.group === 'lower'
+          ? basis(stsF, '앉았다 일어서기')
+          : pushF?.tier && stsF?.tier
+            ? '푸시업과 앉았다 일어서기 결과 중 낮은 쪽 기준입니다.'
+            : '푸시업과 앉았다 일어서기 검사를 모두 하기 전이라 가장 쉬운 단계에서 시작합니다.'
+    const tests = def.group === 'upper' ? (pushF ? [] : [pushTest]) : def.group === 'lower' ? (stsF ? [] : [stsTest]) : [...(pushF ? [] : [pushTest]), ...(stsF ? [] : [stsTest])]
+    const mark = (id: ExerciseId): FocusItem => ({ id, inPlan: planned.has(id) })
+    return { area, label: def.label, muscles: def.muscles, tier, why, tests, exercises: def.tiers[tier - 1].map(mark), stretches: def.stretches.map(mark) }
+  })
+
   // ── 주간 일정 ──
   const dur = aerobic.duration.replace('한 번에 ', '')
-  const A = (label = '유산소') => `${label} ${dur}`
-  const S = '근력운동'
-  const F = '스트레칭'
-  const templates: Record<0 | 1 | 2, string[][]> = {
-    0: [[S, F], [A('걷기')], ['쉬는 날'], [S, F], [A('걷기')], [A('걷기')], ['쉬는 날']],
-    1: [[S, F], [A()], [A()], [S, F], [A()], [A()], ['쉬는 날']],
-    2: threeDays
-      ? [[S, F], [A()], [S, F], [A()], [S, F], [A()], ['가벼운 걷기']]
-      : [[S, F], [A()], [A()], [S, F], [A()], [A()], ['가벼운 걷기']],
+  const A = (label = '유산소'): DayItem => ({ kind: 'aerobic', label: `${label} ${dur}` })
+  const S = (): DayItem[] => [
+    { kind: 'strength', label: '근력운동' },
+    ...(focus.length > 0 ? [{ kind: 'focus' as const, label: `고른 부위(${focus.map((f) => f.label).join(', ')})` }] : []),
+    { kind: 'stretch', label: '스트레칭' },
+  ]
+  const R = (label = '쉬는 날'): DayItem => ({ kind: 'rest', label })
+  const templates: Record<0 | 1 | 2, DayItem[][]> = {
+    0: [S(), [A('걷기')], [R()], S(), [A('걷기')], [A('걷기')], [R()]],
+    1: [S(), [A()], [A()], S(), [A()], [A()], [R()]],
+    2: threeDays ? [S(), [A()], S(), [A()], S(), [A()], [R('가벼운 걷기')]] : [S(), [A()], [A()], S(), [A()], [A()], [R('가벼운 걷기')]],
   }
-  const week: DayPlan[] = templates[level].map((items, i) => ({ day: DAYS[i], items: [...items] }))
-  if (level === 2 && !restricted) week[1].items[0] += ' (고강도 구간 포함)'
-  if (balance) for (const i of [0, 2, 4]) week[i].items.push('균형 연습')
+  const week: DayPlan[] = templates[level].map((items, i) => ({ day: DAYS[i], items }))
+  if (level === 2 && !restricted) week[1].items[0].label += ' (고강도 구간 포함)'
+  if (balance) for (const i of [0, 2, 4]) week[i].items.push({ kind: 'balance', label: '균형 연습' })
 
   // ── 공통 주의 ──
   cautions.push('가슴 통증·압박감, 심한 어지럼, 평소와 다른 숨참이 생기면 바로 멈추고 진료를 받으세요.')
   cautions.push('운동 앞뒤로 5분씩 천천히 걷기로 몸을 풀고 식힙니다.')
   if (answered(s, p, 'joint', now)) cautions.push('관절이나 허리에 통증이 생기는 동작은 빼고, 통증 없는 범위에서만 움직입니다.')
+  if (answered(s, p, 'pregnant', now)) cautions.push('임신 중에는 엎드리는 동작과 오래 바로 누워서 하는 동작을 담당 의사와 상의한 뒤에 합니다.')
 
-  return { doctorFirst, reasons, cautions, aerobic, strength, balance, flexibility, week, missing, sourceIds: [...sourceIds] }
+  return { doctorFirst, reasons, cautions, aerobic, strength, balance, flexibility, focus, week, missing, sourceIds: [...sourceIds] }
 }

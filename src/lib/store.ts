@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import type { AppData, Entry, Method, MetricKey, Profile, RecordValues, Records, Screening } from './types'
+import { sanitizeFocus } from './plan/focus'
+import { sanitizeLogs } from './track'
+import type { AppData, BodyArea, DayLog, Entry, Method, MetricKey, Profile, Program, RecordValues, Records, Screening } from './types'
 
 /**
  * 모든 기록은 이 기기의 브라우저 저장소(localStorage)에만 둔다.
@@ -20,7 +22,12 @@ const emptyRecords = (): Records => ({
   pushup: [],
 })
 
-const empty = (): AppData => ({ version: 1, records: emptyRecords() })
+const empty = (): AppData => ({ version: 1, records: emptyRecords(), focus: [], logs: {} })
+
+const validProgram = (p: unknown): Program | undefined => {
+  const at = (p as Program | undefined)?.startedAt
+  return typeof at === 'string' && !Number.isNaN(new Date(at).getTime()) ? { startedAt: at } : undefined
+}
 
 function load(): AppData {
   try {
@@ -28,7 +35,15 @@ function load(): AppData {
     if (!raw) return empty()
     const parsed = JSON.parse(raw) as Partial<AppData>
     if (parsed.version !== 1) return empty()
-    return { version: 1, profile: parsed.profile, screening: parsed.screening, records: { ...emptyRecords(), ...parsed.records } }
+    return {
+      version: 1,
+      profile: parsed.profile,
+      screening: parsed.screening,
+      records: { ...emptyRecords(), ...parsed.records },
+      focus: sanitizeFocus(parsed.focus),
+      program: validProgram(parsed.program),
+      logs: sanitizeLogs(parsed.logs),
+    }
   } catch {
     return empty()
   }
@@ -68,6 +83,25 @@ export const store = {
   remove(key: MetricKey, at: string): void {
     const list = (state.records[key] as Entry<unknown>[]).filter((e) => e.at !== at)
     commit({ ...state, records: { ...state.records, [key]: list } })
+  },
+  /** 더 단련하고 싶은 부위를 고른다 */
+  setFocus(areas: BodyArea[]): void {
+    commit({ ...state, focus: sanitizeFocus(areas) })
+  },
+  /** 운동 계획을 실행하기로 한다. 이 시점의 측정값이 변화를 비교하는 기준이 된다. */
+  startProgram(): void {
+    commit({ ...state, program: { startedAt: new Date().toISOString() } })
+  },
+  /** 계획을 그만둔다. 그동안의 운동 기록은 남겨 둔다. */
+  stopProgram(): void {
+    commit({ ...state, program: undefined })
+  },
+  /** 하루의 운동 기록을 저장한다. 한 것이 없으면 그날 기록을 지운다. */
+  setLog(date: string, log: DayLog): void {
+    const logs = { ...state.logs }
+    if (log.done.length === 0) delete logs[date]
+    else logs[date] = log.done.includes('aerobic') ? log : { done: log.done }
+    commit({ ...state, logs })
   },
   reset(): void {
     commit(empty())

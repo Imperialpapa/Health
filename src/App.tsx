@@ -5,8 +5,10 @@ import type { TestKind } from './lib/tests'
 import type { MetricKey } from './lib/types'
 import { useRoute } from './router'
 import { CameraTest } from './screens/CameraTest'
+import { FocusScreen } from './screens/FocusScreen'
 import { Home } from './screens/Home'
 import { InputForm } from './screens/InputForm'
+import { LogScreen } from './screens/LogScreen'
 import { History, Measure } from './screens/Measure'
 import { Onboarding } from './screens/Onboarding'
 import { PlanScreen } from './screens/PlanScreen'
@@ -27,7 +29,7 @@ function screenFor(route: string): { node: React.ReactNode; tab: boolean } {
   const [, a, b] = route.split('/')
   if (a === 'measure') return { node: <Measure />, tab: true }
   if (a === 'report') return { node: <Report />, tab: true }
-  if (a === 'plan') return { node: <PlanScreen />, tab: true }
+  if (a === 'plan') return { node: b === 'focus' ? <FocusScreen /> : b === 'log' ? <LogScreen /> : <PlanScreen />, tab: true }
   if (a === 'settings') return { node: <Settings />, tab: false }
   if (a === 'sources') return { node: <Sources focus={b} />, tab: false }
   if (a === 'pulse') return { node: <Pulse />, tab: false }
@@ -54,7 +56,9 @@ export function App() {
   }
 
   const { node, tab } = screenFor(route)
-  const current = TABS.some((t) => t.to === route) ? route : '/'
+  // 탭 안쪽 화면(#/plan/focus 등)에서도 그 탭이 켜져 있게 첫 구간만 본다
+  const top = `/${route.split('/')[1] ?? ''}`
+  const current = TABS.some((t) => t.to === top) ? top : '/'
   return (
     <div className="app">
       {node}

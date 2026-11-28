@@ -1,54 +1,21 @@
+import { DayLogEditor } from '../components/DayLogEditor'
+import { ExerciseList } from '../components/ExerciseList'
+import { PlanTabs } from '../components/PlanTabs'
 import { assessAll } from '../lib/assess'
-import { EXERCISES } from '../lib/plan/exercises'
-import { prescribe, type Block } from '../lib/plan/prescribe'
+import { prescribe, type Block, type DayPlan } from '../lib/plan/prescribe'
 import { sourcesOf } from '../lib/sources'
-import { useData } from '../lib/store'
+import { store, useData } from '../lib/store'
+import { addDays, dateKey, dayNumber, startKey, weekStart, weekdayIndex } from '../lib/track'
+import type { DayLog, LogKind } from '../lib/types'
 
-function ExerciseList({ block }: { block: Block }) {
-  return (
-    <div style={{ marginTop: 20 }}>
-      <h3 className="finding__title">{block.title}</h3>
-      <p className="small">
-        {block.why}
-        {block.dose && <>. {block.dose}</>}
-      </p>
-      {block.exerciseIds.map((id) => {
-        const e = EXERCISES[id]
-        return (
-          <details className="exercise" key={id}>
-            <summary>
-              <span className="exercise__name">{e.name}</span>
-              <span className="exercise__dose">{e.dose}</span>
-            </summary>
-            <div className="exercise__body">
-              <p className="small">쓰는 부위: {e.target}</p>
-              <ol className="steps">
-                {e.steps.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ol>
-              <p>
-                <b>주의 </b>
-                {e.watch}
-              </p>
-              {e.easier && (
-                <p>
-                  <b>더 쉽게 </b>
-                  {e.easier}
-                </p>
-              )}
-              {e.harder && (
-                <p>
-                  <b>더 어렵게 </b>
-                  {e.harder}
-                </p>
-              )}
-            </div>
-          </details>
-        )
-      })}
-    </div>
-  )
+const blockItems = (b: Block) => b.exerciseIds.map((id) => ({ id }))
+const blockNote = (b: Block) => (b.dose ? `${b.why}. ${b.dose}` : b.why)
+
+/** 그날 계획한 것을 다 했는지, 일부만 했는지 */
+function dayMark(day: DayPlan, log: DayLog | undefined): string {
+  if (!log || log.done.length === 0) return ''
+  const planned = day.items.map((i) => i.kind).filter((k): k is LogKind => k !== 'rest')
+  return planned.length === 0 || planned.every((k) => log.done.includes(k)) ? '함' : '일부 함'
 }
 
 export function PlanScreen() {
@@ -56,14 +23,19 @@ export function PlanScreen() {
   const findings = assessAll(data)
   const plan = prescribe(data, findings)
   if (!plan) return null
-  const today = (new Date().getDay() + 6) % 7 // 월요일을 0으로
+  const now = new Date()
+  const today = weekdayIndex(now)
+  const monday = weekStart(now)
+  const started = startKey(data)
   const a = plan.aerobic
+  const restDay = plan.week[today].items.every((i) => i.kind === 'rest')
 
   return (
     <main className="screen">
       <div className="topbar">
         <span className="wordmark">운동 계획</span>
       </div>
+      <PlanTabs current="/plan" />
       <p className="lede">
         {findings.length === 0
           ? '아직 잰 것이 없어서 누구나 시작할 수 있는 기본 계획을 보여 줍니다. 측정할수록 내 수준에 맞게 바뀝니다.'
@@ -80,6 +52,32 @@ export function PlanScreen() {
           </ul>
           <p style={{ marginTop: 8 }}>아래 계획은 가벼운 강도로 제한해 두었습니다.</p>
         </div>
+      )}
+
+      {started ? (
+        <section className="section">
+          <h2 className="section__head section__head--split">
+            오늘 한 운동
+            <span>{dayNumber(data, now)}일째</span>
+          </h2>
+          {restDay && <p className="small" style={{ marginTop: 12 }}>오늘은 쉬는 날입니다. 운동을 했다면 체크해 두세요.</p>}
+          <DayLogEditor date={dateKey(now)} plan={plan} planned={plan.week[today].items} plannedTag="오늘 계획" />
+          <p className="small" style={{ marginTop: 12 }}>
+            <a href="#/plan/log">지난 날 고치기, 쌓인 기록과 변화 보기</a>
+          </p>
+        </section>
+      ) : (
+        <section className="section">
+          <h2 className="section__head">이 계획대로 해 보기</h2>
+          <p style={{ marginTop: 12, maxWidth: '34em' }}>
+            시작하면 날마다 한 운동을 체크할 수 있습니다. 기록이 쌓이면 시작할 때 잰 값과 다시 잰 값을 나란히 놓고 무엇이 얼마나 달라졌는지 보여 줍니다.
+          </p>
+          <div className="btn-row">
+            <button className="btn" type="button" onClick={() => store.startProgram()}>
+              이 계획으로 시작하기
+            </button>
+          </div>
+        </section>
       )}
 
       {plan.reasons.length > 0 && (
@@ -102,7 +100,8 @@ export function PlanScreen() {
           {plan.week.map((d, i) => (
             <li key={d.day} data-today={i === today}>
               <b>{d.day}</b>
-              <span>{d.items.join(', ')}</span>
+              <span>{d.items.map((x) => x.label).join(', ')}</span>
+              <em>{started ? dayMark(d, data.logs?.[dateKey(addDays(monday, i))]) : ''}</em>
             </li>
           ))}
         </ul>
@@ -155,22 +154,29 @@ export function PlanScreen() {
           <dd>{plan.strength.frequency}</dd>
           <dt>강도</dt>
           <dd>{plan.strength.rule}</dd>
+          <dt>휴식</dt>
+          <dd>{plan.strength.rest}</dd>
         </dl>
         {plan.strength.blocks.map((b) => (
-          <ExerciseList key={b.title} block={b} />
+          <ExerciseList key={b.title} title={b.title} note={blockNote(b)} items={blockItems(b)} />
         ))}
+        <a className="row row--link" href="#/plan/focus">
+          <span className="row__title">{plan.focus.length > 0 ? `고른 부위: ${plan.focus.map((f) => f.label).join(', ')}` : '더 단련하고 싶은 부위가 있나요'}</span>
+          <span className="row__sub">{plan.focus.length > 0 ? '위의 기본 동작을 마친 뒤 이어서 합니다' : '어깨, 배, 허벅지처럼 원하는 부위의 동작을 더할 수 있습니다'}</span>
+          <span className="row__value">{plan.focus.length > 0 ? '동작 보기' : '고르기'}</span>
+        </a>
       </section>
 
       {plan.balance && (
         <section className="section">
           <h2 className="section__head">균형 운동</h2>
-          <ExerciseList block={plan.balance} />
+          <ExerciseList title={plan.balance.title} note={blockNote(plan.balance)} items={blockItems(plan.balance)} />
         </section>
       )}
 
       <section className="section">
         <h2 className="section__head">스트레칭</h2>
-        <ExerciseList block={plan.flexibility} />
+        <ExerciseList title={plan.flexibility.title} note={blockNote(plan.flexibility)} items={blockItems(plan.flexibility)} />
       </section>
 
       <section className="section">

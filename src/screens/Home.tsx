@@ -2,8 +2,10 @@ import { FindingRow, StatusTag } from '../components/FindingRow'
 import { assessAll, latest } from '../lib/assess'
 import { CATALOG, METRIC_KEYS } from '../lib/catalog'
 import { daysSince } from '../lib/labels'
+import { prescribe } from '../lib/plan/prescribe'
 import { doctorReasons } from '../lib/screening'
 import { useData } from '../lib/store'
+import { dateKey, weekdayIndex } from '../lib/track'
 import type { AppData, MetricKey } from '../lib/types'
 
 /** 다음에 잴 것: 아직 안 잰 항목을 쉬운 순서로, 다 쟀으면 다시 잴 때가 지난 항목 */
@@ -24,6 +26,10 @@ export function Home() {
   const doctor = [...(data.profile ? doctorReasons(data.screening, data.profile) : []), ...findings.filter((f) => f.seeDoctor).map((f) => f.title)]
   const count = (s: string) => findings.filter((f) => f.status === s).length
   const measured = METRIC_KEYS.filter((k) => data.records[k].length > 0).length
+  // 계획을 시작한 사람에게는 오늘 할 운동을 먼저 보여 준다
+  const now = new Date()
+  const todayPlan = data.program ? prescribe(data, findings)?.week[weekdayIndex(now)] : undefined
+  const todayDone = data.logs?.[dateKey(now)]?.done.length ?? 0
 
   return (
     <main className="screen">
@@ -57,6 +63,17 @@ export function Home() {
           <strong>운동 강도를 올리기 전에 진료 상담을 권합니다</strong>
           해당 항목 {doctor.length}개가 있습니다. <a href="#/plan">운동 계획</a>에서 이유를 확인하세요.
         </div>
+      )}
+
+      {todayPlan && (
+        <section className="section">
+          <h2 className="section__head">오늘 할 운동</h2>
+          <a className="row row--link" href="#/plan">
+            <span className="row__title">{todayPlan.items.map((i) => i.label).join(', ')}</span>
+            <span className="row__sub">{todayDone > 0 ? `${todayDone}가지를 체크했습니다` : '아직 체크한 것이 없습니다'}</span>
+            <span className="row__value">체크하기</span>
+          </a>
+        </section>
       )}
 
       {next && (
